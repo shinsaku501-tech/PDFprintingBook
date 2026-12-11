@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta name="robots" content="noindex, nofollow">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中綴じPDF面付けツール | ブラウザ完結・無料</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+  <link rel="stylesheet" href="style.css" />
+  <!-- pdf-lib & pdf.js (CDN / 100%クライアントサイド処理) -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">📖</span>
+        <div>
+          <h1>中綴じPDF面付けツール</h1>
+          <p class="subtitle">単ページPDFを両面印刷用の2面配置（小冊子）PDFへ変換</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <!-- 左ペイン（PC）/ 上部（スマホ）：設定パネル -->
+    <aside class="controls-panel" aria-label="変換設定">
+      <!-- 1. PDF読み込み -->
+      <section class="card">
+        <h2 class="card-title"><span class="step-num">1</span>PDFファイルを選択</h2>
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="PDFファイルをドラッグ＆ドロップ、またはクリックして選択">
+          <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
+          <div class="drop-zone-content">
+            <div class="drop-icon" aria-hidden="true">📄</div>
+            <p class="drop-main">ここにPDFをドラッグ＆ドロップ</p>
+            <p class="drop-sub">または <span class="link-like">ファイルを選択</span></p>
+          </div>
+        </div>
+
+        <div id="fileInfo" class="file-info hidden">
+          <div class="file-info-row">
+            <strong id="fileName" class="file-name">sample.pdf</strong>
+            <button type="button" id="changeFileBtn" class="btn-text">変更</button>
+          </div>
+          <div id="fileMeta" class="file-meta"></div>
+        </div>
+
+        <div id="pageWarning" class="alert alert-warning hidden" role="status">
+          <div class="alert-icon" aria-hidden="true">⚠️</div>
+          <div class="alert-body">
+            <p id="pageWarningText"></p>
+            <div id="blankPosWrap" class="blank-pos-wrap hidden">
+              <span class="blank-pos-label">白紙の挿入位置：</span>
+              <label class="radio-inline">
+                <input type="radio" name="blankPos" value="end" checked /> 末尾に追加
+              </label>
+              <label class="radio-inline">
+                <input type="radio" name="blankPos" value="beforeLast" /> 裏表紙（最終ページ）の手前
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div id="errorBox" class="alert alert-error hidden" role="alert"></div>
+      </section>
+
+      <!-- 2. 綴じ方向 -->
+      <section class="card">
+        <h2 class="card-title"><span class="step-num">2</span>綴じ方向（開き方）</h2>
+        <div class="segmented-control" role="radiogroup" aria-label="綴じ方向">
+          <label class="segment-item">
+            <input type="radio" name="bindingDir" value="right" checked />
+            <span class="segment-box">
+              <strong>右綴じ</strong>
+              <small>縦書き・漫画・右開き</small>
+            </span>
+          </label>
+          <label class="segment-item">
+            <input type="radio" name="bindingDir" value="left" />
+            <span class="segment-box">
+              <strong>左綴じ</strong>
+              <small>横書き・資料・左開き</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 3. 用紙サイズ & おまかせプリセット -->
+      <section class="card">
+        <h2 class="card-title"><span class="step-num">3</span>出力用紙サイズ・レイアウト</h2>
+
+        <div class="field">
+          <label for="paperSize">出力用紙サイズ</label>
+          <select id="paperSize">
+            <option value="auto">自動（入力ページの2倍サイズ）</option>
+            <option value="a4" selected>A4 横（297 × 210 mm）</option>
+            <option value="a3">A3 横（420 × 297 mm）</option>
+            <option value="b4">B4 横（364 × 257 mm）</option>
+            <option value="b5">B5 横（257 × 182 mm）</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <span class="field-label">おまかせプリセット</span>
+          <div class="preset-grid">
+            <button type="button" class="preset-btn active" data-preset="standard">
+              <strong>標準（おすすめ）</strong>
+              <span>中央6mm / 外周5mm</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="wide">
+              <strong>余白広め</strong>
+              <span>プリンタフチあり向け</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="fit">
+              <strong>ぴったり</strong>
+              <span>フチなし・余白最小</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 詳細微調整（折りたたみ） -->
+        <details class="advanced-details">
+          <summary>詳細微調整（余白・倍率・裁ち落とし）</summary>
+          <div class="advanced-grid">
+            <div class="field">
+              <label for="centerMargin">中央余白・ノド幅 (mm)</label>
+              <input type="number" id="centerMargin" value="6" min="0" max="60" step="0.5" />
+            </div>
+            <div class="field">
+              <label for="outerMargin">外周余白・上下左右 (mm)</label>
+              <input type="number" id="outerMargin" value="5" min="0" max="60" step="0.5" />
+            </div>
+            <div class="field">
+              <label for="scalePercent">貼り付け倍率 (%)</label>
+              <input type="number" id="scalePercent" value="100" min="10" max="200" step="1" />
+            </div>
+            <div class="field">
+              <label for="bleedOffset">裁ち落としオフセット (mm)</label>
+              <input type="number" id="bleedOffset" value="0" min="-20" max="20" step="0.5" />
+              <small class="field-hint">中央合わせ時に内側の塗り足しを重ねて詰める量</small>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- 4. 出力・ダウンロード -->
+      <section class="card">
+        <button type="button" id="downloadBtn" class="btn-primary" disabled>
+          印刷用PDFをダウンロード
+        </button>
+        <p class="print-tip">
+          💡 <strong>両面印刷の目安：</strong>横向き用紙のため、プリンタの印刷設定では通常<strong>「短辺とじ」</strong>を選ぶと裏表が上下逆にならずに印刷できます。
+        </p>
+      </section>
+    </aside>
+
+    <!-- 右ペイン（PC）/ 下部（スマホ）：常時リアルタイムプレビュー -->
+    <section class="preview-panel" aria-label="リアルタイムプレビュー">
+      <div class="preview-toolbar">
+        <div class="preview-nav">
+          <button type="button" id="prevSheetBtn" class="btn-nav" disabled aria-label="前のシート">← 前へ</button>
+          <select id="sheetSelect" class="sheet-select" disabled aria-label="表示するシートを選択">
+            <option>PDFを読み込んでください</option>
+          </select>
+          <button type="button" id="nextSheetBtn" class="btn-nav" disabled aria-label="次のシート">次へ →</button>
+        </div>
+
+        <label class="toggle-guide">
+          <input type="checkbox" id="showGuides" checked />
+          <span>ガイド線を表示</span>
+        </label>
+      </div>
+
+      <div class="preview-stage" id="previewStage">
+        <div id="emptyState" class="empty-state">
+          <div class="empty-illustration" aria-hidden="true">🖨️</div>
+          <p class="empty-title">ここに仕上がりプレビューが表示されます</p>
+          <p class="empty-desc">左側のエリアから単ページPDFを読み込むと、1枚ごとの見開き配置とガイド線をリアルタイムで確認できます。</p>
+        </div>
+
+        <div id="previewCanvasWrap" class="preview-canvas-wrap hidden">
+          <div class="preview-badges">
+            <span id="sheetSideBadge" class="side-badge">シート 1 表面</span>
+            <div class="page-pair-badges">
+              <span id="leftPageBadge" class="page-badge">左：P.1</span>
+              <span id="rightPageBadge" class="page-badge">右：P.8</span>
+            </div>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="previewCanvas"></canvas>
+          </div>
+
+          <div class="guide-legend" id="guideLegend">
+            <span><i class="swatch swatch-edge"></i>用紙フチ</span>
+            <span><i class="swatch swatch-margin"></i>外周余白</span>
+            <span><i class="swatch swatch-fold"></i>中央折り目</span>
+            <span><i class="swatch swatch-gutter"></i>中央余白（ノリ付け幅）</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
